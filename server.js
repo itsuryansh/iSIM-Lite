@@ -17,7 +17,7 @@ app.use(cors({
 app.use(express.json({ limit: '32kb' }));
 app.disable('x-powered-by');
 
-axios.defaults.timeout = 15000;
+axios.defaults.timeout = 60000;
 axios.defaults.maxContentLength = 8 * 1024 * 1024;
 axios.defaults.maxBodyLength = 2 * 1024 * 1024;
 
@@ -112,8 +112,6 @@ function startSessionKeepAlive(sessionId, session) {
             if (error.code === 'SESSION_EXPIRED') {
                 invalidateSession(sessionId, session);
                 console.warn(`[Session] Portal session expired for ${session.userId}; keep-alive stopped.`);
-            } else {
-                console.warn(`[Session] Keep-alive request failed for ${session.userId}: ${error.message}`);
             }
         }).finally(() => {
             session.keepAliveInFlight = false;
