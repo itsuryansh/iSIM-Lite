@@ -91,32 +91,53 @@ function runSessionOperation(session, operation) {
     return current;
 }
 
+
 function startSessionKeepAlive(sessionId, session) {
     stopSessionKeepAlive(sessionId);
+
     if (!session.loggedIn || !AWAKE_USERS.includes(session.userId)) return;
+
+    session.keepAliveFailures = 0;
 
     const timer = setInterval(() => {
         if (sessions.get(sessionId) !== session || !session.loggedIn) {
             stopSessionKeepAlive(sessionId);
             return;
         }
+
         if (session.keepAliveInFlight) return;
+
         session.keepAliveInFlight = true;
 
         runSessionOperation(session, async () => {
             const html = await fetchPortalHtml(session, HOME_URL, HOME_URL);
-            if (isPortalLoginPage(html)) throw sessionExpiredError();
+
+            if (isPortalLoginPage(html)) {
+                throw sessionExpiredError();
+            }
+
+            session.keepAliveFailures = 0;
             session.lastSeenAt = Date.now();
             session.lastPortalCheckAt = Date.now();
+
         }).catch(error => {
-            if (error.code === 'SESSION_EXPIRED') {
+            session.keepAliveFailures =
+                (session.keepAliveFailures || 0) + 1;
+
+            if (
+                error.code === 'SESSION_EXPIRED' ||
+                session.keepAliveFailures >= 10
+            ) {
                 invalidateSession(sessionId, session);
-                console.warn(`[Session] Portal session expired for ${session.userId}; keep-alive stopped.`);
+                stopSessionKeepAlive(sessionId);
             }
+
         }).finally(() => {
             session.keepAliveInFlight = false;
         });
+
     }, KEEP_ALIVE_INTERVAL_MS);
+
     timer.unref();
     keepAliveTimers.set(sessionId, timer);
 }
